@@ -1,0 +1,53 @@
+{
+  "name": "bsaac",
+  "version": "1.0.0",
+  "description": "BSAAC 中文／台語溝通板（AAC）：觸控、頭控、眼控",
+  "author": "bensoncheng1118-coder",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/grammar.test.js && node test/audio.test.js",
+    "vocab": "node tools/build-vocab.js",
+    "taigi": "node tools/download-taigi.js",
+    "offline": "powershell -ExecutionPolicy Bypass -File tools/download-offline-assets.ps1",
+    "build": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.bsaac.app",
+    "productName": "BSAAC",
+    "files": [
+      "index.html",
+      "main.js",
+      "manifest.json",
+      "service-worker.js",
+      "icon-192.png",
+      "icon-512.png",
+      "assets/**/*",
+      "vendor/**/*",
+      "build/icon.ico",
+      "LICENSE*"
+    ],
+    "afterPack": "tools/adhoc-sign.js",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": "nsis",
+      "artifactName": "BSAAC-Windows-Setup.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.medical",
+      "identity": null,
+      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }],
+      "artifactName": "BSAAC-Mac-${arch}.${ext}",
+      "extendInfo": {
+        "NSCameraUsageDescription": "頭控與眼控需要使用攝影機追蹤臉部，影像只在這台電腦上處理，不會上傳。"
+      }
+    }
+  }
+}

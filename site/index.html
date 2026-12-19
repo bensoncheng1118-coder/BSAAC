@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSAAC 溝通板下載</title>
+<meta name="description" content="BSAAC：中文與台語語音的溝通板，支援觸控、頭控、眼控。Windows、Mac、Android、iPhone／iPad 都能用。">
+<link rel="icon" href="icon.png">
+<style>
+:root{--ink:#12211f;--ink2:#4a5f5c;--line:#d3e0de;--brand:#0f766e;--bg:#f5f9f8;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--ink:#e8f2f0;--ink2:#a7bab7;--line:#2b3f3c;--brand:#5eead4;--bg:#0d1715;--card:#14211f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:980px;margin:auto;padding:40px 20px 64px}header{display:flex;gap:18px;align-items:center}header img{width:76px}
+h1{font-size:36px;margin:0;line-height:1.2}h2{font-size:24px;margin:44px 0 12px}p{margin:8px 0;color:var(--ink2)}a{color:var(--brand)}
+.shot{width:100%;border:1px solid var(--line);border-radius:14px;margin-top:24px;display:block}
+.dl{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:20px 22px;margin:12px 0}.dl h3{margin:0 0 4px;font-size:20px}
+.btn{display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:700;border-radius:10px;padding:11px 18px;margin:10px 8px 4px 0}.btn.alt{background:transparent;color:var(--brand);border:2px solid var(--brand);padding:9px 16px}
+ol{margin:8px 0;padding-left:1.4em;color:var(--ink2)}small{color:var(--ink2)}
+</style>
+</head>
+<body><main>
+<header><img src="icon.png" alt=""><div><h1>BSAAC 溝通板</h1><p>點圖卡組成句子，用國語或台語說出來。可以用手、頭或眼睛控制。</p></div></header>
+<img class="shot" src="standard.png" alt="BSAAC 標準版面畫面">
+<h2>下載</h2>
+<section class="dl"><h3>Windows</h3><a class="btn" href="https://github.com/bensoncheng1118-coder/BSAAC/releases/latest/download/BSAAC-Windows-Setup.exe">下載 Windows 安裝檔</a>
+<p>第一次開啟時若出現「Windows 已保護您的電腦」，按「其他資訊」再按「仍要執行」。</p></section>
+<section class="dl"><h3>Mac</h3><a class="btn" href="https://github.com/bensoncheng1118-coder/BSAAC/releases/latest/download/BSAAC-Mac-arm64.dmg">Apple 晶片（M1 以後）</a><a class="btn alt" href="https://github.com/bensoncheng1118-coder/BSAAC/releases/latest/download/BSAAC-Mac-x64.dmg">Intel 晶片</a>
+<p>沒有 Apple 開發者簽章，第一次開啟會被擋下。把 BSAAC 拖進「應用程式」並開啟一次，再到「系統設定 → 隱私權與安全性」，往下找到 BSAAC，按「強制打開」。</p></section>
+<section class="dl"><h3>Android 手機／平板</h3><a class="btn" href="https://github.com/bensoncheng1118-coder/BSAAC/releases/latest/download/BSAAC-Android.apk">下載 APK</a>
+<p>下載後點開檔案，依提示允許「安裝不明應用程式」。需要 Android 8 以上。</p></section>
+<section class="dl"><h3>iPhone／iPad</h3><a class="btn" href="downloads/BSAAC.mobileconfig">下載描述檔</a><a class="btn alt" href="app/">直接開啟網頁版</a>
+<ol><li>用 Safari 下載描述檔，選「允許」。</li><li>打開「設定」，點上方的「已下載描述檔」，按「安裝」。</li><li>主畫面會出現 BSAAC 圖示。第一次請連著網路開啟，等一兩分鐘讓它存好內容。</li></ol>
+<p><small>進階：另有<a href="https://github.com/bensoncheng1118-coder/BSAAC/releases/latest/download/BSAAC-iOS-unsigned.ipa">未簽章的 iOS App（ipa）</a>，不能直接安裝，要先用自己的 Apple 帳號簽章。</small></p></section>
+<h2>有什麼功能</h2>
+<p><b>兩種版面。</b>標準版面參考主流 AAC：常用的核心詞固定在外框，中間是主題詞。大圖卡版面一頁 9 張，適合頭控、眼控或手抖的人。</p>
+<p><b>自動完善語法。</b>在設定開啟後，「我、要、水」會說成「我要喝水。」，不用網路。預設關閉。</p>
+<p><b>國語和台語。</b>預設詞彙都內建台語音檔，沒有網路也能念。</p>
+<p><a href="https://github.com/bensoncheng1118-coder/BSAAC">程式碼與授權說明</a></p>
+</main></body></html>

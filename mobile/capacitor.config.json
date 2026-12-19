@@ -1,0 +1,12 @@
+{
+  "appId": "com.bsaac.app",
+  "appName": "BSAAC",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
+}

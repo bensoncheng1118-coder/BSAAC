@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BSAAC 溝通板</title>
+  <meta name="description" content="BSAAC 中文／台語溝通板：觸控、頭控、眼控">
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BSAAC">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./assets/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- 上方列 -->
+    <header class="topbar">
+      <div class="brandbox">
+        <button class="tool" id="btn-settings" aria-label="設定">
+          <span data-ico="settings"></span><span>設定</span>
+          <i class="mode-pill" id="mode-pill"></i>
+        </button>
+        <button class="tool dwell-target" id="btn-lang" aria-label="切換國語或台語">
+          <span data-ico="lang"></span><span id="lang-label">國語</span>
+        </button>
+        <button class="tool dwell-target" id="btn-layout" aria-label="切換標準版面或大圖卡版面">
+          <span data-ico="board"></span><span id="layout-label">標準版</span>
+        </button>
+        <button class="tool dwell-target" id="btn-pause" data-while-paused="1" aria-label="暫停選取">
+          <span data-ico="pause"></span><span id="pause-label">暫停</span>
+        </button>
+      </div>
+
+      <div class="sentence" id="sentence" aria-live="polite">
+        <span class="placeholder">點選下方圖卡，組成想說的話</span>
+      </div>
+
+      <div class="brandbox actions">
+        <button class="tool dwell-target" id="btn-back" data-repeat="1" aria-label="刪除一個"><span data-ico="backspace"></span><span>刪除</span></button>
+        <button class="tool dwell-target" id="btn-clear" aria-label="全部清除"><span data-ico="trash"></span><span>清除</span></button>
+        <button class="tool primary dwell-target" id="btn-speak" aria-label="說出來"><span data-ico="speak"></span><span>說出來</span></button>
+        <button class="tool sos dwell-target" id="btn-sos" aria-label="緊急求助"><span data-ico="sos"></span><span>求助</span></button>
+      </div>
+    </header>
+
+    <!-- 固定核心詞外框（上排）：位置永遠不變 -->
+    <div class="corebar" id="corebar" aria-label="固定核心詞"></div>
+
+    <!-- 左欄固定核心詞、中央九宮格 -->
+    <section class="board">
+      <div class="corecol" id="corecol" aria-label="固定核心詞"></div>
+      <div class="grid" id="grid"></div>
+      <div class="pager">
+        <button class="tool dwell-target" id="btn-prev" data-repeat="1" aria-label="上一頁"><span data-ico="up"></span><span>上一頁</span></button>
+        <div>
+          <div class="pageinfo" id="pageinfo">1 / 1</div>
+          <div class="dots" id="dots"></div>
+        </div>
+        <button class="tool dwell-target" id="btn-next" data-repeat="1" aria-label="下一頁"><span data-ico="down"></span><span>下一頁</span></button>
+      </div>
+    </section>
+
+    <!-- 分類列 -->
+    <nav class="cats" id="cats"></nav>
+  </div>
+
+  <!-- 游標 -->
+  <div id="cursor"><svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="28"/><circle class="prog" cx="32" cy="32" r="28"/></svg><div class="dot"></div></div>
+  <video id="cam-video" autoplay playsinline muted></video>
+  <div class="campanel" id="campanel"><video id="cam-preview" autoplay playsinline muted></video><div class="cap" id="cam-cap">追蹤中</div></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- 載入中 -->
+  <div class="overlay" id="loading">
+    <div class="loader"><div class="spin"></div><h3 id="loading-title">啟動中</h3><p id="loading-text">請稍候…</p></div>
+  </div>
+
+  <!-- 校準 -->
+  <div class="calib" id="calib">
+    <div class="bar"><span class="title" id="calib-title">校準</span><button class="cancel" id="calib-cancel">取消校準（Esc）</button></div>
+    <div class="preview" id="calib-preview"><video id="calib-video" autoplay playsinline muted></video></div>
+    <div class="target" id="calib-target"><div class="ring"></div><div class="core"></div></div>
+    <div class="msg" id="calib-msg"></div>
+    <button class="startbtn" id="calib-start">開始校準</button>
+    <div class="result" id="calib-result">
+      <h3 id="cr-title">校準完成</h3>
+      <div class="grade" id="cr-grade"></div>
+      <p id="cr-text"></p>
+      <div class="row"><button class="btn" id="cr-retry">重新校準</button><button class="btn primary" id="cr-ok">開始使用</button></div>
+    </div>
+  </div>
+
+  <!-- 設定 -->
+  <div class="drawer-mask" id="drawer-mask"></div>
+  <aside class="drawer" id="drawer" aria-label="設定">
+    <header><h2><span data-ico="settings"></span>設定</h2><button class="btn" id="drawer-close" aria-label="關閉"><span data-ico="close"></span></button></header>
+    <div class="body">
+      <section class="sec">
+        <h3><span data-ico="pointer"></span>控制方式</h3>
+        <p class="hint">頭控、眼控都使用 MediaPipe 臉部模型，只需要一般網路攝影機。</p>
+        <div class="seg" id="seg-mode">
+          <button data-v="touch"><span data-ico="hand"></span>觸控／滑鼠</button>
+          <button data-v="head"><span data-ico="head"></span>頭控</button>
+          <button data-v="eye"><span data-ico="eye"></span>眼控</button>
+        </div>
+        <div class="calstat" id="calstat"></div>
+        <div class="btnrow" id="calib-btns">
+          <button class="btn primary" id="btn-calibrate"><span data-ico="target"></span>完整校準</button>
+          <button class="btn" id="btn-quickfix"><span data-ico="center"></span>快速置中</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="board"></span>版面</h3>
+        <p class="hint">隨時可以切換，也可以按主畫面上方的版面按鈕。</p>
+        <div class="seg" id="seg-layout">
+          <button data-v="standard">標準版面<small>主流 AAC 編排，一頁 28 格</small></button>
+          <button data-v="access">大圖卡版面<small>適合頭控、眼控，一頁 9 格</small></button>
+        </div>
+      </section>
+
+      <section class="sec" id="sec-select">
+        <h3><span data-ico="timer"></span>選取方式</h3>
+        <div class="field">
+          <div class="lab"><span>停留選取時間</span><b id="v-dwell"></b></div>
+          <input type="range" id="s-dwell" min="0.6" max="4" step="0.1">
+          <small>手抖或不自主動作較多時，建議 1.8 秒以上，以減少誤觸。</small>
+        </div>
+        <label class="switch"><span>停留選取<small>游標停在按鈕上自動選取</small></span><input type="checkbox" id="s-dwellEnabled"></label>
+        <label class="switch"><span>張嘴選取<small>張開嘴巴即選取目前按鈕（頭控推薦）</small></span><input type="checkbox" id="s-mouthSelect"></label>
+        <label class="switch"><span>長眨眼選取<small>雙眼閉上超過設定時間即選取</small></span><input type="checkbox" id="s-blinkSelect"></label>
+        <div class="field">
+          <div class="lab"><span>長眨眼時間</span><b id="v-blinkMs"></b></div>
+          <input type="range" id="s-blinkMs" min="0.4" max="2" step="0.1">
+        </div>
+      </section>
+
+      <section class="sec" id="sec-cursor">
+        <h3><span data-ico="sliders"></span>游標精準度</h3>
+        <div class="field">
+          <div class="lab"><span>防手抖平滑</span><b id="v-smoothing"></b></div>
+          <input type="range" id="s-smoothing" min="1" max="10" step="1">
+          <small>數值越高越穩定、略有延遲；帕金森顫抖建議 6–8。</small>
+        </div>
+        <div class="field">
+          <div class="lab"><span>左右靈敏度</span><b id="v-gainX"></b></div>
+          <input type="range" id="s-gainX" min="0.5" max="2.5" step="0.05">
+        </div>
+        <div class="field">
+          <div class="lab"><span>上下靈敏度</span><b id="v-gainY"></b></div>
+          <input type="range" id="s-gainY" min="0.5" max="2.5" step="0.05">
+          <small>校準後 1.0 代表「校準時的活動範圍剛好走滿螢幕」；數值越大，頭動得越少。</small>
+        </div>
+        <div class="field">
+          <div class="lab"><span>中心死區（頭控）</span><b id="v-deadzone"></b></div>
+          <input type="range" id="s-deadzone" min="0" max="20" step="1">
+        </div>
+        <div class="field">
+          <div class="lab"><span>按鈕黏著度</span><b id="v-stickiness"></b></div>
+          <input type="range" id="s-stickiness" min="0" max="40" step="2">
+          <small>游標稍微超出按鈕邊緣時，仍維持選取中的範圍。</small>
+        </div>
+        <label class="switch"><span>按鈕磁吸<small>游標靠近按鈕時自動吸附</small></span><input type="checkbox" id="s-magnet"></label>
+        <label class="switch"><span>顯示攝影機畫面</span><input type="checkbox" id="s-showCam"></label>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="speak"></span>語音</h3>
+        <div class="seg" id="seg-lang">
+          <button data-v="zh">國語</button>
+          <button data-v="nan">台語</button>
+        </div>
+        <div class="field">
+          <div class="lab"><span>語速</span><b id="v-rate"></b></div>
+          <input type="range" id="s-rate" min="0.5" max="1.3" step="0.05">
+        </div>
+        <label class="switch"><span>點選圖卡時立即朗讀</span><input type="checkbox" id="s-speakOnSelect"></label>
+        <div class="field"><div class="lab"><span>台語語音包</span></div><div id="taigi-pack"></div></div>
+        <label class="switch"><span>選台語時自動下載語音包<small>在背景慢慢下載，完成後可離線念台語</small></span><input type="checkbox" id="s-taigiAutoPack"></label>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="edit"></span>語法</h3>
+        <label class="switch"><span>自動完善語法<small>開啟後，「說出來」會把點選的詞整理成通順的句子，例如「我、開心」→「我很開心。」。整理後的句子會先顯示在訊息列下方。關閉時，點什麼就說什麼。</small></span><input type="checkbox" id="s-grammar"></label>
+        <div class="seg" id="seg-grammar">
+          <button data-v="full">完整</button>
+          <button data-v="light">只調整量詞和否定</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="palette"></span>外觀</h3>
+        <div class="seg" id="seg-theme">
+          <button data-v="light">標準</button>
+          <button data-v="contrast">高對比</button>
+        </div>
+        <div class="seg" id="seg-text" style="margin-top:10px">
+          <button data-v="small">字小</button>
+          <button data-v="normal">字中</button>
+          <button data-v="large">字大</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="book"></span>詞彙</h3>
+        <p class="hint">標準版面一頁 28 個詞，大圖卡版面一頁 9 個詞，超過會自動產生下一頁。兩種版面用同一份詞彙。</p>
+        <div class="btnrow">
+          <button class="btn primary" id="btn-edit-vocab"><span data-ico="edit"></span>編輯詞彙</button>
+          <button class="btn danger" id="btn-reset-vocab"><span data-ico="reset"></span>還原預設</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3><span data-ico="info"></span>關於與授權</h3>
+        <div class="credits">
+          BSAAC 溝通板 v1.0.0（以 PDAAC v2.1 為基礎）<br>
+          圖示：<a href="https://github.com/mulberrysymbols/mulberry-symbols" target="_blank" rel="noopener">Mulberry Symbols</a>（CC BY-SA 4.0）、
+          <a href="https://github.com/hfg-gmuend/openmoji" target="_blank" rel="noopener">OpenMoji</a>（CC BY-SA 4.0）<br>
+          台語語音：<a href="https://suisiann.ithuan.tw" target="_blank" rel="noopener">意傳科技「媠聲」台語語音合成</a>（開源 MIT）<br>
+          臉部追蹤：<a href="https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker" target="_blank" rel="noopener">MediaPipe Face Landmarker</a>（Apache 2.0）<br>
+          詞彙參考：<a href="https://www.med.unc.edu/ahs/clds/universal-core-vocabulary/" target="_blank" rel="noopener">Universal Core</a> 核心詞（CC BY 4.0）；版面參考 MoCo（固定核心詞外框）與 TD Snap 成人照護分類；詞類顏色採 Fitzgerald Key。<br>
+          量詞參考：<a href="https://cc-cedict.org/wiki/" target="_blank" rel="noopener">CC-CEDICT</a>（CC BY-SA 4.0）<br>
+          <a href="https://bensoncheng1118-coder.github.io/BSAAC/" target="_blank" rel="noopener" id="dl-win">下載 Windows／Mac／Android／iOS 版本</a>
+        </div>
+      </section>
+    </div>
+    <footer><button class="btn primary block" id="drawer-done">完成</button></footer>
+  </aside>
+
+  <!-- 切換頭控／眼控時詢問版面 -->
+  <div class="modal" id="ask-layout" role="dialog" aria-labelledby="ask-title">
+    <div class="sheet ask">
+      <h2 id="ask-title"></h2>
+      <p>標準版面的格子比較小，用頭或眼睛控制時容易選錯。大圖卡版面一頁 9 張，格子大、比較好選。之後隨時可以按上方的版面按鈕換回來。</p>
+      <div class="askrow">
+        <button class="btn primary" id="ask-big">換成大圖卡版面（建議）</button>
+        <button class="btn" id="ask-keep">維持標準版面</button>
+        <button class="btn" id="ask-cancel">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 詞彙編輯器 -->
+  <div class="modal" id="editor">
+    <div class="sheet">
+      <header>
+        <div><h2>編輯詞彙</h2><p>用「前移／後移」調整順序；主畫面會依目前的版面自動分頁。</p></div>
+        <button class="btn" id="ed-close"><span data-ico="close"></span>關閉</button>
+      </header>
+      <div class="ed"><nav id="ed-nav"></nav><main id="ed-main"></main></div>
+      <footer><span style="color:var(--ink-2);align-self:center;font-size:14px">修改會自動儲存在這台電腦。</span><button class="btn primary" id="ed-done">完成</button></footer>
+    </div>
+  </div>
+
+  <!-- 新增/編輯單一詞 -->
+  <div class="modal" id="wordform">
+    <div class="sheet" style="height:auto;max-height:92vh;width:min(900px,100%)">
+      <header><h2 id="wf-title">新增詞彙</h2><button class="btn" id="wf-close"><span data-ico="close"></span></button></header>
+      <div style="padding:18px 24px;overflow-y:auto">
+        <div class="form">
+          <div><label for="wf-text">顯示文字（會朗讀的內容）</label><input type="text" id="wf-text" maxlength="20" placeholder="例如：想喝熱水"></div>
+          <div><label for="wf-tg">台語念法（台羅拼音，可自動產生）</label><input type="text" id="wf-tg" maxlength="80" placeholder="例如：siūnn beh lim sio-tsuí">
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="wf-auto" type="button">自動產生台羅</button><button class="btn" id="wf-listen" type="button"><span data-ico="speak"></span>試聽台語</button></div></div>
+          <div class="wide"><label for="wf-kind">詞類（決定顏色，也讓「自動完善語法」更準確）</label><select id="wf-kind"><option value="">自動判斷</option><option value="person">人物</option><option value="food">食物</option><option value="drink">飲料</option><option value="drug">藥品</option><option value="thing">物品</option><option value="place">地點</option><option value="vehicle">交通工具</option><option value="body">身體部位</option><option value="verb">動作（後面可接東西，例如「吃」）</option><option value="need">想做的事（例如「上廁所」）</option><option value="vp">其他動作</option><option value="adj">形容、感受（例如「開心」）</option><option value="state">狀態（例如「累了」）</option><option value="time">時間</option><option value="q">問句</option><option value="soc">招呼用語</option><option value="sent">完整句子</option></select></div>
+          <div class="picker">
+            <label>圖片</label>
+            <div class="preview-sym" style="margin-bottom:12px"><img id="wf-preview" alt=""><div>
+              <button class="btn" id="wf-upload"><span data-ico="image"></span>使用自己的照片</button>
+              <input type="file" id="wf-file" accept="image/*" hidden>
+              <div style="font-size:13px;color:var(--ink-2);margin-top:6px">可使用家人照片、常用物品照片，或從下方圖庫選擇。</div>
+            </div></div>
+            <div class="tools"><input type="text" id="wf-search" placeholder="搜尋圖庫（例如：水、痛、車）"></div>
+            <div class="symgrid" id="wf-syms"></div>
+          </div>
+        </div>
+      </div>
+      <footer><button class="btn" id="wf-cancel">取消</button><button class="btn primary" id="wf-save">儲存</button></footer>
+    </div>
+  </div>
+
+  <script src="./assets/symbols.js"></script>
+  <script src="./assets/vocab.js"></script>
+  <script src="./assets/grammar.js"></script>
+  <script src="./assets/mobile-shim.js"></script>
+  <script src="./assets/tracker.js"></script>
+  <script src="./assets/app.js"></script>
+</body>
+</html>

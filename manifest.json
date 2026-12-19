@@ -1,0 +1,15 @@
+{
+  "name": "BSAAC 溝通板",
+  "short_name": "BSAAC",
+  "description": "中文／台語溝通板：觸控、頭控、眼控",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9eef4",
+  "theme_color": "#0f766e",
+  "orientation": "landscape",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

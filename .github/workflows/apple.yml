@@ -1,0 +1,59 @@
+# 在 GitHub 的 macOS 主機建置 Mac 版（dmg）與 iOS 版（未簽章 ipa），並附到指定的 Release
+name: 建置 Mac 與 iOS
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要附加檔案的 Release 標籤（空白＝只建置）
+        default: ''
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test || [ -z "${{ inputs.tag }}" ]   # 正式發布時一定要全部通過
+      - run: npx electron-builder --mac --publish never
+      - name: 啟動測試
+        run: |
+          APP=$(ls -d dist/mac-arm64/BSAAC.app); codesign -dv "$APP"
+          "$APP/Contents/MacOS/BSAAC" > run.log 2>&1 &
+          PID=$!; sleep 15; kill -0 $PID; screencapture -x mac.png || true; kill $PID; cat run.log
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "dist/*.dmg\nmac.png" }
+      - if: inputs.tag != ''
+        run: gh release upload "$TAG" dist/*.dmg --clobber -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}" }
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: mobile
+        run: npm ci && node copy-web.js && npx cap sync ios
+      - name: 建置未簽章 ipa
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build | tail -40
+          mkdir -p Payload && cp -R dd/Build/Products/Release-iphoneos/App.app Payload/ && zip -qry "$GITHUB_WORKSPACE/BSAAC-iOS-unsigned.ipa" Payload
+      - name: 模擬器啟動測試
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath ds CODE_SIGNING_ALLOWED=NO build | tail -5
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad' in x['name']][-1])")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID"
+          xcrun simctl install "$ID" ds/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$ID" com.bsaac.app; sleep 25
+          xcrun simctl io "$ID" screenshot "$GITHUB_WORKSPACE/ios.png"
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: "BSAAC-iOS-unsigned.ipa\nios.png" }
+      - if: inputs.tag != ''
+        run: gh release upload "$TAG" BSAAC-iOS-unsigned.ipa --clobber -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}" }
