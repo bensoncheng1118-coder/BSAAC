@@ -7,7 +7,7 @@ const hash = s => crypto.createHash('sha1').update(String(s).normalize('NFC').re
 const words = V.categories.flatMap(x => x.words).concat(V.emergency), bad = [];
 for (const w of words) if (!S[w.s]) bad.push('缺圖示 ' + w.t);
 const need = new Map(words.map(w => [hash(w.tg), w.t]).concat(Object.entries(G.NAN).map(([t, k]) => [hash(k), t])));
-for (const [h, t] of need) { const f = path.join(A, 'taigi', h + '.wav'); if (!fs.existsSync(f) || fs.statSync(f).size < 500 || fs.readFileSync(f).toString('latin1', 0, 4) !== 'RIFF') bad.push('缺台語音檔 ' + t); }
+for (const [h, t] of need) { const f = path.join(A, 'taigi', h + '.wav'); if (!fs.existsSync(f) || fs.statSync(f).size < 500 || !/^(RIFF|ID3)/.test(fs.readFileSync(f).toString('latin1', 0, 4))) bad.push('缺台語音檔 ' + t); }
 const files = fs.readdirSync(path.join(A, 'taigi')).filter(f => f.endsWith('.wav'));
 if (process.argv[2] === 'prune') files.filter(f => !need.has(f.slice(0, -4))).forEach(f => fs.unlinkSync(path.join(A, 'taigi', f)));
 fs.writeFileSync(path.join(A, 'taigi', 'index.json'), JSON.stringify([...need.keys()].map(h => h + '.wav').sort()));

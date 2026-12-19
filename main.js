@@ -51,7 +51,8 @@ async function hanToKip(han) {
 }
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
-const audioResp = f => new Response(fs.readFileSync(f), { status: 200, headers: { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-cache' } });
+const audioType = b => b.toString('latin1', 0, 3) === 'ID3' ? 'audio/mpeg' : 'audio/wav';   // 服務給的多半是 MP3
+const audioResp = f => new Response(fs.readFileSync(f), { status: 200, headers: { 'Content-Type': audioType(fs.readFileSync(f)), 'Cache-Control': 'no-cache' } });
 
 async function handleTaigi(url) {
   const action = url.pathname.replace(/^\/taigi\/?/, '');

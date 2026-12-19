@@ -41,7 +41,11 @@
       try {
         const url = './assets/taigi/' + (await kipHash(kip)) + '.wav';
         const r = await fetch(url);
-        return r.ok ? URL.createObjectURL(await r.blob()) : null;
+        if (!r.ok) return null;
+        // 副檔名是 .wav，內容多半是 MP3；iPhone、iPad 需要正確的格式才能播放
+        const buf = await r.arrayBuffer();
+        const mp3 = String.fromCharCode(...new Uint8Array(buf, 0, 3)) === 'ID3';
+        return URL.createObjectURL(new Blob([buf], { type: mp3 ? 'audio/mpeg' : 'audio/wav' }));
       } catch (e) { return null; }
     }
   };

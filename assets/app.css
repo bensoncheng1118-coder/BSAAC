@@ -127,7 +127,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   border-radius: var(--radius-lg);
   border: 2px solid var(--line);
   box-shadow: var(--shadow-1);
-  display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: center; justify-items: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
   padding: clamp(6px, 1.2vh, 14px) 8px clamp(8px, 1.4vh, 16px);
   min-height: 0;
   transition: transform .12s ease, box-shadow .2s ease, border-color .2s ease;
@@ -135,7 +135,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .cell::before { /* 類別色條 */
   content: ""; position: absolute; inset: 0 0 auto 0; height: 7px; background: var(--fk, var(--cat));
 }
-.cell img { width: auto; height: 100%; max-height: 100%; max-width: 86%; object-fit: contain; min-height: 0; pointer-events: none; }
+/* 高度用 flex 分配：iPad 的 WebKit 會把百分比高度算成圖檔原本的大小，圖示會壓到文字 */
+.cell img { flex: 1 1 0; width: 86%; height: 0; min-height: 0; object-fit: contain; pointer-events: none; }
+.cell .label { flex: none; max-width: 100%; }
 .cell .label {
   font-size: var(--label-size); font-weight: 900; letter-spacing: .02em; line-height: 1.15;
   text-align: center; color: var(--ink); padding: 0 4px;
@@ -430,14 +432,14 @@ body:not(.theme-contrast) .cell[class*="fk-"]:not(.fk-none) { background: color-
 }
 /* 手機直放 */
 @media (max-width: 640px) {
-  .cell { grid-template-rows: none; grid-template-columns: auto auto; justify-content: center; gap: 5px; padding: 9px 3px 3px; }
-  .cell img { max-height: 40px; max-width: 34px; } .cell .label { font-size: 17px; }
+  .cell { flex-direction: row; gap: 5px; padding: 9px 3px 3px; } .cell .label { flex: 0 1 auto; min-width: 0; }
+  .cell img { flex: none; height: 40px; width: 34px; } .cell .label { font-size: 17px; }
   body:not(.layout-big) { --cell-label: 15px; }
   body:not(.layout-big) .corebar { grid-template-columns: repeat(5, 1fr); height: auto; grid-auto-rows: 46px; }
   body:not(.layout-big) .corecol { grid-template-rows: 46px; grid-template-columns: repeat(4, 1fr); }
   body:not(.layout-big) .board { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
   body:not(.layout-big) .grid { grid-column: auto; grid-template-columns: repeat(3, 1fr); }
-  body:not(.layout-big) .cell { gap: 2px; padding: 8px 2px 2px; } body:not(.layout-big) .cell img { max-height: 26px; max-width: 24px; }
+  body:not(.layout-big) .cell { gap: 2px; padding: 8px 2px 2px; } body:not(.layout-big) .cell img { height: 26px; width: 24px; }
   body.layout-big .board { grid-template-columns: 1fr; }
   body:not(.layout-big) .cats, body.layout-big .cats { grid-template-columns: repeat(3, 1fr); min-height: 0; }
   body:not(.layout-big) .cat, .cat { flex-direction: row; min-height: 44px; font-size: 13px; gap: 4px; padding-bottom: 5px; } .cat img { width: 24px; height: 24px; }
@@ -449,9 +451,9 @@ body:not(.theme-contrast) .cell[class*="fk-"]:not(.fk-none) { background: color-
   .topbar { min-height: 50px; }
   .tool .ico, .tool.sos .ico { font-size: 22px; } .tool { font-size: 12px; min-width: 52px; gap: 1px; border-radius: 12px; } .tool.sos { min-width: 60px; }
   .corebar { height: 42px; }
-  .cell, body:not(.layout-big) .cell { grid-template-rows: none; grid-template-columns: auto auto; justify-content: center; gap: 4px; padding: 7px 3px 2px; border-radius: 10px; }
-  .cell::before { height: 4px; }
-  .cell img { max-height: 46px; max-width: 50px; } body:not(.layout-big) .cell img { max-height: 26px; max-width: 26px; }
+  .cell, body:not(.layout-big) .cell { flex-direction: row; gap: 4px; padding: 7px 3px 2px; border-radius: 10px; }
+  .cell .label { flex: 0 1 auto; min-width: 0; } .cell::before { height: 4px; }
+  .cell img { flex: none; height: 46px; width: 50px; } body:not(.layout-big) .cell img { height: 26px; width: 26px; }
   .cats, body:not(.layout-big) .cats { min-height: 48px; }
   .cat, body:not(.layout-big) .cat { min-height: 0; flex-direction: column; gap: 0; font-size: 12px; border-radius: 10px; padding-bottom: 6px; } .cat img { width: 22px; height: 22px; }
   .pager .tool .ico { font-size: 24px; }
