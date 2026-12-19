@@ -11,13 +11,13 @@
   /* 可能補上的字，以及台語念法（tools/download-taigi.js 會一併下載音檔） */
   const NAN = {
     '我': 'guá', '要': 'beh', '很': 'tsin', '的': 'ê', '和': 'kap', '是': 'sī', '在': 'tī', '去': 'khì', '吃': 'tsia̍h', '喝': 'lim', '坐': 'tsē', '回': 'tńg-khì',
-    '拿': 'the̍h', '找': 'tshuē', '叫': 'kiò', '請': 'tshiánn', '了': 'ah', '一': 'tsi̍t', '這': 'tsit', '那': 'hit', '兩': 'nn̄g',
+    '拿': 'the̍h', '找': 'tshuē', '叫': 'kiò', '請': 'tshiánn', '給': 'hōo', '再': 'tsiah', '了': 'ah', '一': 'tsi̍t', '這': 'tsit', '那': 'hit', '兩': 'nn̄g',
     '沒有': 'bô', '不可以': 'bē-sái', '不會': 'bē', '不要': 'mài', '不是': 'm̄-sī', '不用': 'm̄-bián', '不知道': 'm̄-tsai', '不一樣': 'bô-kâng', '不好': 'bô hó',
     '杯': 'pue', '碗': 'uánn', '顆': 'lia̍p', '個': 'ê', '條': 'tiâu', '塊': 'tè', '盤': 'puânn', '份': 'hūn', '根': 'ki', '片': 'phìnn', '支': 'ki',
     '雙': 'siang', '件': 'niá', '頂': 'tíng', '副': 'hù', '張': 'tiunn', '台': 'tâi', '班': 'pang', '間': 'king', '本': 'pún', '位': 'uī'
   };
   const KIND = { '不要': 'neg', '不是': 'neg', '不用': 'neg', '沒有': 'neg', '不可以': 'modal', '不會': 'modal', '不知道': 'verb', '不一樣': 'state', '不好': 'state',
-    '要': 'modal', '很': 'deg', '的': 'func', '和': 'conj', '是': 'modal', '在': 'prep', '請': 'soc', '了': 'func', '我': 'pron' };
+    '要': 'modal', '很': 'deg', '的': 'func', '和': 'conj', '是': 'modal', '在': 'prep', '給': 'prep', '再': 'adv', '請': 'soc', '了': 'func', '我': 'pron' };
   const mk = (t, k) => ({ t, tg: NAN[t] || '', k: k || KIND[t] || 'verb', added: true });
 
   const NOUN = new Set(['food', 'drink', 'drug', 'thing', 'place', 'vehicle', 'person']);
@@ -73,6 +73,11 @@
     const flush = () => { if (cur.length) segs.push(cur); cur = []; };
     a.forEach((x, i) => {
       if (is(x, '好') && (cur.length || kin(a[i + 1], 'func'))) { cur.push({ ...x, k: 'adj' }); return; }
+      // 等一下＋喝 → 等一下再喝
+      if (is(x, '等一下') && kin(a[i + 1], 'verb', 'vp', 'need')) { flush(); cur.push({ ...x, k: 'time' }, mk('再')); return; }
+      // 謝謝＋你＋幫我 → 謝謝你幫我
+      if (is(x, '謝謝') && kin(a[i + 1], 'pron', 'person') && !is(a[i + 1], '我', '我們')) { flush(); cur.push(x); return; }
+      if (cur.length === 2 && is(cur[0], '謝謝') && !(ACT.has(x.k) || kin(x, 'help'))) flush();
       if (is(x, '請')) { flush(); cur.push({ ...x, k: 'please' }); return; }
       if (kin(x, 'soc', 'sent')) { flush(); segs.push([x]); return; }
       cur.push(x);
@@ -141,6 +146,9 @@
   function fill(a, nan) {
     let i;
     measure(a);
+    // 打電話＋女兒 → 打電話給女兒；打電話＋女兒＋來 → 打電話叫女兒來
+    i = a.findIndex(x => is(x, '打電話'));
+    if (i >= 0 && kin(a[i + 1], 'person', 'pron')) a.splice(i + 1, 0, mk(a.slice(i + 2).some(x => ACT.has(x.k)) ? '叫' : '給'));
     // 位置：手機＋桌子＋上面 → 手機在桌子上面；醫生＋外面 → 醫生在外面
     i = a.length - 1;
     if (i > 0 && kin(a[i], 'loc', 'pos') && !a.some(x => kin(x, 'prep', 'verb', 'need', 'vp', 'modal', 'neg'))) {
@@ -229,8 +237,12 @@
     const segs = split(merge(src.map(norm), nan));
     let text = '', items = [];
     segs.forEach((seg, n) => {
-      const out = seg.length > 1 || kin(seg[0], 'state') ? commas(fill(reorder(seg), nan)) : seg;
-      const ask = out.some(x => x.k === 'q' || x.ask || is(x, '嗎')) || /(嗎|在哪)$/.test(out[out.length - 1].t);
+      const build = x => x.length > 1 || kin(x[0], 'state') ? commas(fill(reorder(x), nan)) : x;
+      // 醫生＋說＋（我可以回家什麼時候）：說的內容自成一句，時間和疑問詞不移到「說」前面
+      const say = seg.findIndex((x, i) => i > 0 && is(x, '說') && kin(seg[i + 1], 'pron', 'person') && seg.length > i + 2 && seg.slice(0, i).some(y => kin(y, 'pron', 'person')));
+      const quoted = say > 0 && !is(seg[0], '你');
+      const out = say > 0 ? build(seg.slice(0, say + 1)).concat(build(seg.slice(say + 1))) : build(seg);
+      const ask = quoted ? is(out[out.length - 1], '嗎') : out.some(x => x.k === 'q' || x.ask || is(x, '嗎')) || /(嗎|在哪)$/.test(out[out.length - 1].t);
       text += out.map(x => x.t).join('');
       const last = n === segs.length - 1;
       if (!(out.length === 1 && is(out[0], '請') )) text += ask ? '？' : last ? (src.length > 1 ? '。' : '') : kin(out[0], 'sent') ? '。' : '，';

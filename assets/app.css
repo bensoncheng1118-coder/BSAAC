@@ -127,7 +127,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
   border-radius: var(--radius-lg);
   border: 2px solid var(--line);
   box-shadow: var(--shadow-1);
-  display: grid; grid-template-rows: 1fr auto; align-items: center; justify-items: center;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: center; justify-items: center;
   padding: clamp(6px, 1.2vh, 14px) 8px clamp(8px, 1.4vh, 16px);
   min-height: 0;
   transition: transform .12s ease, box-shadow .2s ease, border-color .2s ease;
