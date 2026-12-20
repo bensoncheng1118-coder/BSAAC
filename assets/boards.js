@@ -30,6 +30,8 @@ window.BSAAC_BOARDS = (function () {
     b.cols = nc; b.rows = nr;
   }
 
+  const unlink = w => { delete w.go; delete w.goOnly; };
+
   /* 匯入的檔案可能來自別人：只留下認得的欄位與安全的內容 */
   function sanitize(raw, SYM) {
     const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
@@ -40,15 +42,17 @@ window.BSAAC_BOARDS = (function () {
       if (str(w.m, 4)) o.m = str(w.m, 4);
       if (Object.prototype.hasOwnProperty.call(COLORS, w.c)) o.c = w.c;
       if (w.h === true) o.h = true;
+      if (str(w.say, 60).trim()) o.say = str(w.say, 60).trim();
+      if (typeof w.go === 'string' && w.go) { o.go = w.go; if (w.goOnly === true) o.goOnly = true; }
       if (typeof w.img === 'string' && w.img.length < 4e5 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(w.img)) o.img = w.img;
       return o;
     };
     const b = raw && raw.app === 'BSAAC' && raw.type === 'board' && raw.board;
     if (!b || !Array.isArray(b.categories)) return null;
     let frame = false;
-    const ids = new Set();
+    const ids = new Set(), idMap = new Map();
     const categories = b.categories.slice(0, 60).filter(c => c && Array.isArray(c.words)).map(c => {
-      let id = /^[\w-]{1,40}$/.test(c.id || '') && !ids.has(c.id) ? c.id : newId('c'); ids.add(id);
+      let id = /^[\w-]{1,40}$/.test(c.id || '') && !ids.has(c.id) ? c.id : newId('c'); ids.add(id); if (typeof c.id === 'string' && !idMap.has(c.id)) idMap.set(c.id, c.frame === true ? '' : id);
       const o = { id, name: str(c.name, 12).trim() || '主題', icon: typeof c.icon === 'string' && Object.prototype.hasOwnProperty.call(SYM, c.icon) ? c.icon : '', color: /^#[0-9a-f]{6}$/i.test(c.color || '') ? c.color : CAT_COLORS[0],
         words: trim(c.words.slice(0, 2000).map(word)) };
       if (c.frame === true && !frame) { frame = true; o.frame = true; }
@@ -56,6 +60,7 @@ window.BSAAC_BOARDS = (function () {
       return o;
     });
     if (!categories.some(c => !c.frame)) return null;
+    categories.forEach(c => c.words.forEach(w => { if (w && w.go) { const t = idMap.get(w.go); if (t) w.go = t; else unlink(w); } }));
     if (!categories.some(c => !c.frame && !c.h)) delete categories.find(c => !c.frame).h;
     return { id: newId('b'), name: str(b.name, 16).trim() || '匯入的版面', cols: clamp(b.cols, COLS, 7), rows: clamp(b.rows, ROWS, 4), frame: b.frame === true && frame, categories };
   }
@@ -67,7 +72,7 @@ window.BSAAC_BOARDS = (function () {
     const cur = () => MY.list.find(b => b.id === MY.cur) || MY.list[0] || null;
     const save = () => store.set(KEY, MY);
 
-    let cat = 0, page = 0, sel = null, moving = null, undo = [], extra = 0;
+    let cat = 0, page = 0, sel = null, moving = null, undo = [], extra = 0, hiding = false;
     const open = () => $('boarded').classList.contains('show');
     const B = cur;
     const C = () => B().categories[cat];
@@ -136,6 +141,10 @@ window.BSAAC_BOARDS = (function () {
       if (!MY.list.length) { $('boarded').classList.remove('show'); X.noBoards(); toast('已刪除版面，換回標準版面', 'ok'); return; }
       reset(); X.boardChanged(); render();
     }
+    function duplicate() {
+      const b = copy(B()); b.id = newId('b'); b.name = (b.name.slice(0, 13) + ' 複製').slice(0, 16);
+      if (add(b)) toast(`已複製成「${b.name}」，修改不會影響原本的版面`, 'ok', 4000);
+    }
     async function exportBoard() {
       const b = B(), name = `BSAAC-${b.name.replace(/[\\/:*?"<>|\s]+/g, '-')}.json`;
       const text = JSON.stringify({ app: 'BSAAC', type: 'board', v: 1, board: b });
@@ -180,12 +189,17 @@ window.BSAAC_BOARDS = (function () {
       if (!visibleLeft()) { toast('至少要留一個看得到的主題', 'warn'); return; }
       const n = C().words.filter(Boolean).length;
       if (n && !confirm(`刪除主題「${C().name}」和裡面的 ${n} 張圖卡？`)) return;
-      change(() => { B().categories.splice(cat, 1); reset(); });
+      change(() => { const id = C().id; B().categories.splice(cat, 1); B().categories.forEach(c => c.words.forEach(w => { if (w && w.go === id) unlink(w); })); reset(); });
     }
 
     /* ---------- 圖卡 ---------- */
     function swap(a, b) {
       if (!a || !b || (a.z === b.z && a.i === b.i && (a.z === 'f' || a.cat === b.cat))) { moving = null; render(); return; }
+      if (a.copy) {
+        if (at(b)) { toast('請選一個空格來放複製的圖卡', 'warn'); return; }
+        change(() => { put(b, copy((a.z === 'f' ? frameCat().words : B().categories[a.cat].words)[a.i])); moving = null; sel = { z: b.z, i: b.i }; });
+        return;
+      }
       change(() => {
         const A = a.z === 'f' ? frameCat().words : B().categories[a.cat].words, wa = A[a.i], wb = at(b) || null;
         put(b, wa); while (A.length <= a.i) A.push(null); A[a.i] = wb; trim(A);
@@ -218,7 +232,7 @@ window.BSAAC_BOARDS = (function () {
     /* ---------- 畫面 ---------- */
     const slot = (z, i) => {
       const w = arr(z)[i], on = sel && sel.z === z && sel.i === i, mv = moving && moving.z === z && moving.i === i && (z === 'f' || moving.cat === cat);
-      return `<button type="button" class="slot ${w ? colorOf(w) : 'blank'}${w && w.h ? ' hid' : ''}${on ? ' sel' : ''}${mv ? ' mv' : ''}" data-z="${z}" data-i="${i}" aria-label="${w ? esc(w.t) + (w.h ? '（隱藏）' : '') : '空格'}">${w ? `<img alt="" src="${symSrc(w)}" draggable="false"><span>${esc(w.t)}</span>` : icon('plus')}</button>`;
+      return `<button type="button" class="slot ${w ? colorOf(w) : 'blank'}${w && w.h ? ' hid' : ''}${w && w.go ? ' link' : ''}${on ? ' sel' : ''}${mv ? ' mv' : ''}" data-z="${z}" data-i="${i}" aria-label="${w ? esc(w.t) + (w.h ? '（隱藏）' : '') : '空格'}">${w ? `<img alt="" src="${symSrc(w)}" draggable="false"><span>${esc(w.t)}</span>` : icon('plus')}</button>`;
     };
     function render() {
       const b = B(); if (!b || !open()) return;
@@ -226,9 +240,9 @@ window.BSAAC_BOARDS = (function () {
       page = Math.min(page, pages() - 1);
       const n = per(), btn = (a, t, i, dis) => `<button type="button" class="btn" data-a="${a}" ${dis ? 'disabled' : ''}>${i ? icon(i) : ''}${t}</button>`;
       $('be-top').innerHTML = `<select id="be-sel" aria-label="選擇版面">${MY.list.map(x => `<option value="${x.id}" ${x === b ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-        ${btn('new', '新增版面', 'plus')}${btn('rename', '改名', 'edit')}${btn('export', '匯出')}${btn('import', '匯入')}${btn('remove', '刪除版面', 'trash')}`;
+        ${btn('new', '新增版面', 'plus')}${btn('rename', '改名', 'edit')}${btn('dup', '複製版面')}${btn('export', '匯出')}${btn('import', '匯入')}${btn('remove', '刪除版面', 'trash')}`;
       const step = (k, name, [lo, hi]) => `<div class="step"><span>${name}</span><button type="button" data-a="${k}-" ${b[k] <= lo ? 'disabled' : ''} aria-label="減少${name}">−</button><b>${b[k]}</b><button type="button" data-a="${k}+" ${b[k] >= hi ? 'disabled' : ''} aria-label="增加${name}">＋</button></div>`;
-      $('be-size').innerHTML = step('cols', '欄', COLS) + step('rows', '列', ROWS) + `<span class="per">一頁 ${n} 格</span><label class="chk"><input type="checkbox" id="be-frame" ${b.frame ? 'checked' : ''}>固定核心詞外框</label>` + btn('undo', '復原', 'reset', !undo.length);
+      $('be-size').innerHTML = step('cols', '欄', COLS) + step('rows', '列', ROWS) + `<span class="per">一頁 ${n} 格</span><label class="chk"><input type="checkbox" id="be-frame" ${b.frame ? 'checked' : ''}>固定核心詞外框</label>` + btn('undo', '復原', 'reset', !undo.length) + btn('hiding', hiding ? '結束隱藏模式' : '隱藏模式', 'eye');
       $('be-cats').innerHTML = b.categories.map((c, i) => c.frame ? '' : `<button type="button" class="${i === cat ? 'on' : ''}${c.h ? ' hid' : ''}" style="--c:${c.color}" data-cat="${i}"><img alt="" src="${SYM[c.icon] || ''}">${esc(c.name)}${c.h ? '（隱藏）' : ''}</button>`).join('') + `<button type="button" class="addcat" data-a="newcat">${icon('plus')}新增主題</button>`;
       $('be-catacts').innerHTML = btn('editcat', '編輯主題', 'edit') + btn('cat-', '往前', 'left') + btn('cat+', '往後', 'right') + btn('hidecat', C().h ? '顯示主題' : '隱藏主題', 'eye') + btn('delcat', '刪除主題', 'trash');
       let h = '';
@@ -237,18 +251,23 @@ window.BSAAC_BOARDS = (function () {
       const cv = $('be-canvas'); cv.className = 'be-canvas' + (b.frame ? ' framed' : ''); cv.innerHTML = h;
       $('be-page').innerHTML = `${btn('page-', '', 'left', page === 0)}<b>第 ${page + 1} / ${pages()} 頁</b>${btn('page+', '', 'right', page >= pages() - 1)}${btn('addpage', '加一頁', 'plus')}`;
       const w = at(sel);
-      $('be-acts').innerHTML = moving ? `<span>點一下要放的格子，可以先換主題或換頁。放到有圖卡的格子會互換。</span>${btn('cancelmove', '取消移動', 'close')}`
+      $('boarded').classList.toggle('hiding', hiding);
+      $('be-acts').innerHTML = hiding ? `<span>點圖卡就能隱藏或顯示，位置不變。</span>${btn('hideall', '這個主題全部隱藏')}${btn('showall', '全部顯示')}${btn('hiding', '結束', 'close')}`
+        : moving ? `<span>${moving.copy ? '點一個空格放複製的圖卡，可以先換主題或換頁。' : '點一下要放的格子，可以先換主題或換頁。放到有圖卡的格子會互換。'}</span>${btn('cancelmove', moving.copy ? '取消複製' : '取消移動', 'close')}`
         : !sel ? '<span>點一個格子來編輯，或按住圖卡拖到別的格子。</span>'
-          : w ? `<b>${esc(w.t)}</b>${btn('edit', '編輯', 'edit')}${btn('move', '移動')}${btn('hide', w.h ? '顯示' : '隱藏', 'eye')}${btn('del', '刪除', 'trash')}`
+          : w ? `<b>${esc(w.t)}</b>${btn('edit', '編輯', 'edit')}${btn('move', '移動')}${btn('copy', '複製')}${btn('hide', w.h ? '顯示' : '隱藏', 'eye')}${btn('del', '刪除', 'trash')}`
             : `<b>空格</b>${btn('pick', '從詞庫加入', 'book')}${btn('add', '新增自己的詞', 'plus')}`;
     }
     const acts = {
-      new: () => create(), rename, remove, export: exportBoard, import: () => $('be-file').click(), undo: doUndo,
+      new: () => create(), rename, remove, dup: duplicate, export: exportBoard, import: () => $('be-file').click(), undo: doUndo,
       'cols-': () => size(-1, 0), 'cols+': () => size(1, 0), 'rows-': () => size(0, -1), 'rows+': () => size(0, 1),
       newcat: () => editCat(true), editcat: () => editCat(false), 'cat-': () => moveCat(-1), 'cat+': () => moveCat(1), hidecat: hideCat, delcat: delCat,
       'page-': () => { page--; if (!moving) sel = null; render(); }, 'page+': () => { page++; if (!moving) sel = null; render(); },
       addpage: () => { extra = pages() + 1; page = extra - 1; if (!moving) sel = null; render(); },
       cancelmove: () => { moving = null; render(); }, move: () => { moving = { ...sel, cat }; render(); },
+      copy: () => { moving = { ...sel, cat, copy: true }; render(); },
+      hiding: () => { hiding = !hiding; sel = moving = null; render(); },
+      hideall: () => change(() => { C().words.forEach(w => { if (w) w.h = true; }); }), showall: () => change(() => { C().words.forEach(w => { if (w) delete w.h; }); }),
       pick: pickWords, add: () => edit(), edit: () => edit(),
       hide: () => change(() => { const w = at(sel); if (w.h) delete w.h; else w.h = true; }),
       del: () => change(() => put(sel, null))
@@ -256,7 +275,7 @@ window.BSAAC_BOARDS = (function () {
     function size(dc, dr) { change(() => { setSize(B(), B().cols + dc, B().rows + dr); page = extra = 0; sel = moving = null; }); }
     function edit() {
       const s = { ...sel }, ci = s.z === 'f' ? B().categories.findIndex(c => c.frame) : cat;
-      X.openWordForm(ci, s.i, data => { const old = at(s); if (old && old.h) data.h = true; change(() => put(s, data)); });
+      X.openWordForm(ci, s.i, B().categories.filter(c => !c.frame).map(c => ({ id: c.id, name: c.name + (c.h ? '（隱藏）' : '') })), data => { const old = at(s); if (old && old.h) data.h = true; change(() => put(s, data)); });
     }
     $('boarded').addEventListener('click', e => {
       const a = e.target.closest('[data-a]'); if (a && !a.disabled) { acts[a.dataset.a](); return; }
@@ -291,9 +310,9 @@ window.BSAAC_BOARDS = (function () {
     });
     cv.addEventListener('pointercancel', endDrag);
     cv.addEventListener('keydown', e => { const el = e.target.closest('.slot'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const r = ref(el); tap(r); const n = cv.querySelector(`[data-z="${r.z}"][data-i="${r.i}"]`); if (n) n.focus(); } });
-    function tap(s) { if (moving) { swap(moving, s); return; } sel = { z: s.z, i: s.i }; render(); }
+    function tap(s) { if (hiding) { const w = at(s); if (w) change(() => { if (w.h) delete w.h; else w.h = true; }); return; } if (moving) { swap(moving, s); return; } sel = { z: s.z, i: s.i }; render(); }
 
-    const close = () => { $('boarded').classList.remove('show'); endDrag(); moving = sel = null; undo = []; X.closed(B() ? B().categories[cat] : null); };
+    const close = () => { $('boarded').classList.remove('show'); endDrag(); moving = sel = null; hiding = false; undo = []; X.closed(B() ? B().categories[cat] : null); };
     $('be-done').onclick = close;
     return {
       cur, save, list: () => MY.list, create, isOpen: open, close,

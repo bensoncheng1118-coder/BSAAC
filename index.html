@@ -218,7 +218,7 @@
       <section class="sec">
         <h3><span data-ico="info"></span>關於與授權</h3>
         <div class="credits">
-          BSAAC 溝通板 v1.1.0（以 PDAAC v2.1 為基礎）<br>
+          BSAAC 溝通板 v1.2.0（以 PDAAC v2.1 為基礎）<br>
           圖示：<a href="https://github.com/mulberrysymbols/mulberry-symbols" target="_blank" rel="noopener">Mulberry Symbols</a>（CC BY-SA 4.0）、
           <a href="https://github.com/hfg-gmuend/openmoji" target="_blank" rel="noopener">OpenMoji</a>（CC BY-SA 4.0）<br>
           台語語音：<a href="https://suisiann.ithuan.tw" target="_blank" rel="noopener">意傳科技「媠聲」台語語音合成</a>（開源 MIT）<br>
@@ -286,6 +286,8 @@
             <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="wf-auto" type="button">自動產生台羅</button><button class="btn" id="wf-listen" type="button"><span data-ico="speak"></span>試聽台語</button></div></div>
           <div class="wide"><label for="wf-kind">詞類（決定顏色，也讓「自動完善語法」更準確）</label><select id="wf-kind"><option value="">自動判斷</option><option value="person">人物</option><option value="food">食物</option><option value="drink">飲料</option><option value="drug">藥品</option><option value="thing">物品</option><option value="place">地點</option><option value="vehicle">交通工具</option><option value="body">身體部位</option><option value="verb">動作（後面可接東西，例如「吃」）</option><option value="need">想做的事（例如「上廁所」）</option><option value="vp">其他動作</option><option value="adj">形容、感受（例如「開心」）</option><option value="state">狀態（例如「累了」）</option><option value="time">時間</option><option value="q">問句</option><option value="soc">招呼用語</option><option value="sent">完整句子</option></select></div>
           <div class="wide"><label for="wf-color">圖卡顏色</label><select id="wf-color"><option value="">依詞類自動決定</option><option value="yellow">黃色</option><option value="green">綠色</option><option value="blue">藍色</option><option value="orange">橘色</option><option value="purple">紫色</option><option value="pink">粉紅色</option><option value="red">紅色</option><option value="brown">棕色</option><option value="gray">灰色</option><option value="white">白色</option></select></div>
+          <div class="wide wf-mine"><label for="wf-say">說出的內容（和顯示文字不同時才填）</label><input type="text" id="wf-say" maxlength="60" placeholder="例如：顯示「痛」，說出「我不舒服，請幫我叫護理師」"></div>
+          <div class="wide wf-mine"><label for="wf-go">按下後切換到主題（像資料夾）</label><select id="wf-go"></select><label class="chk" id="wf-go-row"><input type="checkbox" id="wf-go-only">只切換主題，不加入句子</label></div>
           <div class="picker">
             <label>圖片</label>
             <div class="preview-sym" style="margin-bottom:12px"><img id="wf-preview" alt=""><div>

@@ -519,3 +519,12 @@ body.theme-contrast .slot img, body.theme-contrast .be-cats img { background: #f
   body.layout-custom:not(.layout-big) .grid .cell .label { font-size: clamp(11px, min(17vw / var(--cols), 6.5vh / var(--rows)) * var(--my-scale), 30px); }
   body.layout-custom .grid .cell .label.long, body.layout-custom:not(.layout-big) .grid .cell .label.long { font-size: clamp(10px, min(12vw / var(--cols), 5vh / var(--rows)) * var(--my-scale), 26px); }
 }
+
+/* 連到其他主題的圖卡：右上角摺角 */
+.cell.link::after, .slot.link::before { content: ''; position: absolute; top: 0; right: 0; border: 11px solid; border-color: #1e293b #1e293b transparent transparent; border-top-right-radius: 12px; pointer-events: none; }
+.slot { position: relative; }
+#wordform [hidden] { display: none !important; }
+#wf-go-row { margin-top: 10px; display: flex; gap: 8px; align-items: center; }
+#wf-go-row input { width: 22px; height: 22px; flex: none; }
+#boarded.hiding .slot:not(.blank) { outline: 2px dashed #64748b; outline-offset: -4px; }
+.slot.hid::after { top: 8px; bottom: auto; left: 4px; right: auto; }

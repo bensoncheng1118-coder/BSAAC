@@ -1,5 +1,5 @@
 // 網頁版離線快取（Electron 版不使用）
-const CACHE_NAME = 'bsaac-v1.1.0';
+const CACHE_NAME = 'bsaac-v1.2.0';
 const APP_ASSETS = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   './assets/app.css', './assets/app.js', './assets/tracker.js', './assets/vocab.js', './assets/symbols.js', './assets/grammar.js', './assets/mobile-shim.js', './assets/boards.js'

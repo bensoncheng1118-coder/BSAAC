@@ -305,7 +305,7 @@
     const b = custom();
     document.body.classList.toggle('layout-big', big()); document.body.classList.toggle('layout-custom', !!b);
     const g = $('grid').style; g.setProperty('--cols', b ? b.cols : ''); g.setProperty('--rows', b ? b.rows : '');
-    const per = catsPer(); catPage = per === Infinity ? 0 : Math.floor(shownCats().indexOf(catIdx) / per);
+    const per = catsPer(); catPage = per === Infinity ? 0 : Math.max(0, Math.floor(shownCats().indexOf(catIdx) / per));
     renderFrame(); renderCats(); renderGrid();
   }
   /* 切換到頭控／眼控時詢問是否換成大圖卡版面 */
@@ -332,8 +332,16 @@
     el.className = `${cls} dwell-target ${colorOf(w)}`;
     el.innerHTML = `<div class="dwell-fill"></div><img alt="" src="${symSrc(w)}"><span class="label${w.t.length > 4 ? ' long' : ''}">${esc(w.t)}</span>`;
     el.setAttribute('aria-label', w.t);
-    el.onclick = () => addWord(w);
+    el.onclick = () => press(w);
+    if (linkOf(w) >= 0) { el.classList.add('link'); el.setAttribute('aria-label', `${w.t}，開啟主題「${VOCAB.categories[linkOf(w)].name}」`); }
     return el;
+  }
+  /* 我的版面：圖卡可以連到另一個主題（隱藏的主題也能這樣進入） */
+  const linkOf = w => w.go && custom() ? VOCAB.categories.findIndex(c => c.id === w.go && !c.frame) : -1;
+  function press(w) {
+    const i = linkOf(w);
+    if (i < 0 || !w.goOnly) addWord(w);
+    if (i >= 0) { catIdx = i; pageOf[VOCAB.categories[i].id] = 0; renderBoard(); }
   }
   function renderFrame() {
     const f = VOCAB.categories.find(c => c.frame), words = f ? Array.from({ length: custom() ? FRAME_MAX : Math.min(FRAME_MAX, f.words.length) }, (_, i) => f.words[i]) : [];
@@ -405,14 +413,16 @@
     const row = p ? box.firstElementChild : box;
     row.scrollLeft = row.scrollWidth;
   }
-  const polished = () => window.AAC_GRAMMAR.polish(sentence, S.lang, S.grammarLevel);
+  /* 說出的內容可以和顯示文字不同 */
+  const said = w => w.say ? { ...w, t: w.say, k: w.k || 'sent' } : w;
+  const polished = () => window.AAC_GRAMMAR.polish(sentence.map(said), S.lang, S.grammarLevel);
   function addWord(w) {
     sentence.push(w); renderSentence();
-    if (S.speakOnSelect) speak(w.t, w.tg);
+    if (S.speakOnSelect) speak(said(w).t, w.tg);
   }
   function speakAll() {
     if (!sentence.length) { speakZh('請先選擇圖卡'); return; }
-    if (!S.grammar) { speakItems(sentence); return; }
+    if (!S.grammar) { speakItems(sentence.map(said)); return; }
     const p = polished();
     if (S.lang === 'nan') speakItems(p.items); else speakItems([{ t: p.text }]);
   }
@@ -681,10 +691,12 @@
     window.AAC_VOCAB.categories.forEach(c => c.words.forEach(w => { if (!seen.has(w.s)) seen.set(w.s, w.t); }));
     return [...seen.entries()].map(([s, t]) => ({ s, t }));
   }
-  function openWordForm(ci, wi, done) {
+  function openWordForm(ci, wi, topics, done) {
     const old = VOCAB.categories[ci].words[wi], w = old || { t: '', s: VOCAB.categories[ci].icon, tg: '' };
-    wf = { ci, wi, done, data: clone(w) };
+    wf = { ci, wi, done, data: clone(w), tg0: w.tg || '' };
     $('wf-color').value = w.c || '';
+    document.querySelectorAll('#wordform .wf-mine').forEach(e => { e.hidden = !done; });
+    $('wf-say').value = w.say || ''; $('wf-go').innerHTML = '<option value="">不切換</option>' + (topics || []).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join(''); $('wf-go').value = w.go || ''; $('wf-go-only').checked = w.go ? !!w.goOnly : true; $('wf-go').onchange();
     $('wf-title').textContent = old ? '編輯詞彙' : `新增詞彙到「${VOCAB.categories[ci].name}」`;
     $('wf-text').value = w.t; $('wf-tg').value = w.tg || ''; $('wf-kind').value = w.k || ''; $('wf-search').value = '';
     renderSymPicker(); updateWfPreview();
@@ -697,9 +709,11 @@
     const list = allSymbolChoices().filter(o => !q || o.t.includes(q));
     $('wf-syms').innerHTML = list.map(o => `<button data-s="${o.s}" class="${!wf.data.img && wf.data.s === o.s ? 'on' : ''}"><img alt="" src="${window.AAC_SYMBOLS[o.s]}">${esc(o.t)}</button>`).join('') || '<div style="color:var(--ink-3);padding:12px">找不到符合的圖片，可以改用自己的照片。</div>';
   }
+  $('wf-go').onchange = () => { $('wf-go-row').hidden = !$('wf-go').value; };
+  const wfSpoken = () => wf.done && $('wf-say').value.trim() || $('wf-text').value.trim();
   $('wf-search').oninput = renderSymPicker;
   $('wf-auto').onclick = async () => {
-    const han = $('wf-text').value.trim(); if (!han) { toast('請先輸入文字', 'warn'); return; }
+    const han = wfSpoken(); if (!han) { toast('請先輸入文字', 'warn'); return; }
     if (!IS_APP) { toast('自動產生台羅需要 Windows 或 Mac 版（或手動輸入）', 'warn'); return; }
     $('wf-auto').disabled = true;
     try { const r = await fetch('app://bsaac/taigi/kip?han=' + encodeURIComponent(han)); const j = await r.json(); if (j.kip) { $('wf-tg').value = j.kip; toast('已產生台羅，建議試聽確認讀音', 'ok'); } else throw new Error(j.error); }
@@ -707,7 +721,7 @@
     $('wf-auto').disabled = false;
   };
   $('wf-listen').onclick = () => {
-    const t = $('wf-text').value.trim(); if (!t) return;
+    const t = wfSpoken(); if (!t) return;
     const prev = S.lang; S.lang = 'nan'; speakItems([{ t, tg: $('wf-tg').value.trim() }]).finally(() => { S.lang = prev; });
   };
   $('wf-syms').onclick = e => { const b = e.target.closest('button'); if (!b) return; wf.data.s = b.dataset.s; delete wf.data.img; renderSymPicker(); updateWfPreview(); };
@@ -730,8 +744,13 @@
     const t = $('wf-text').value.trim();
     if (!t) { toast('請輸入文字', 'warn'); $('wf-text').focus(); return; }
     wf.data.t = t; wf.data.tg = $('wf-tg').value.trim();
-    const k = $('wf-kind').value; if (k) wf.data.k = k; else delete wf.data.k;
+    const k = $('wf-kind').value; if (k) wf.data.k = k; else if ($('wf-kind').selectedIndex >= 0) delete wf.data.k;   // 清單裡沒有的詞類（否定、代名詞等）保留原樣
     const col = $('wf-color').value; if (col) wf.data.c = col; else delete wf.data.c;
+    if (wf.done) {
+      const say = $('wf-say').value.trim(), go = $('wf-go').value;
+      if (say && say !== t) { if (say !== wf.data.say && wf.data.tg && wf.data.tg === wf.tg0) { wf.data.tg = ''; toast('說出的內容改了，原本的台羅已清掉，請再編輯補上新的', 'warn', 5000); } wf.data.say = say; } else delete wf.data.say;
+      if (go) { wf.data.go = go; if ($('wf-go-only').checked) wf.data.goOnly = true; else delete wf.data.goOnly; } else { delete wf.data.go; delete wf.data.goOnly; }
+    }
     if (wf.done) { const { done, data } = wf; closeWordForm(); done(data); return; }
     const ws = VOCAB.categories[wf.ci].words;
     if (wf.wi >= 0) ws[wf.wi] = wf.data; else ws.push(wf.data);
