@@ -37,6 +37,24 @@
       ]);
     },
     stop() { try { TTS && TTS.stop(); } catch (e) {} },
+    /* 存成檔案：手機 App 與 iPhone、iPad 開分享選單，其他直接下載 */
+    async saveFile(name, text) {
+      const P = native && C.Plugins;
+      if (P && P.Filesystem && P.Share) {
+        const { uri } = await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+        try { await P.Share.share({ title: name, files: [uri] }); } catch (e) { if (/cancel/i.test(e && e.message || '')) return 'cancel'; throw e; }
+        return 'share';
+      }
+      const file = new File([text], name, { type: 'application/json' });
+      if (/iPad|iPhone/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1) {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file] }); return 'share'; } catch (e) { if (e.name === 'AbortError') return 'cancel'; }
+        }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return 'download';
+    },
     async taigiLocal(kip) {
       try {
         const url = './assets/taigi/' + (await kipHash(kip)) + '.wav';

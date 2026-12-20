@@ -1,13 +1,13 @@
 {
   "name": "bsaac",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "BSAAC 中文／台語溝通板（AAC）：觸控、頭控、眼控",
   "author": "bensoncheng1118-coder",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/grammar.test.js && node test/audio.test.js",
+    "test": "node test/grammar.test.js && node test/boards.test.js && node test/audio.test.js",
     "vocab": "node tools/build-vocab.js",
     "taigi": "node tools/download-taigi.js",
     "offline": "powershell -ExecutionPolicy Bypass -File tools/download-offline-assets.ps1",

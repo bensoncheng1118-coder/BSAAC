@@ -119,7 +119,9 @@
         <div class="seg" id="seg-layout">
           <button data-v="standard">標準版面<small>主流 AAC 編排，一頁 28 格</small></button>
           <button data-v="access">大圖卡版面<small>適合頭控、眼控，一頁 9 格</small></button>
+          <button data-v="custom">我的版面<small>自己決定格數、位置和詞彙</small></button>
         </div>
+        <button class="btn block" id="btn-edit-board" style="margin-top:10px">編輯我的版面</button>
       </section>
 
       <section class="sec" id="sec-select">
@@ -206,7 +208,7 @@
 
       <section class="sec">
         <h3><span data-ico="book"></span>詞彙</h3>
-        <p class="hint">標準版面一頁 28 個詞，大圖卡版面一頁 9 個詞，超過會自動產生下一頁。兩種版面用同一份詞彙。</p>
+        <p class="hint">標準版面一頁 28 個詞，大圖卡版面一頁 9 個詞，超過會自動產生下一頁。這兩種版面用同一份詞彙。「我的版面」有自己的一份，互不影響。</p>
         <div class="btnrow">
           <button class="btn primary" id="btn-edit-vocab"><span data-ico="edit"></span>編輯詞彙</button>
           <button class="btn danger" id="btn-reset-vocab"><span data-ico="reset"></span>還原預設</button>
@@ -216,7 +218,7 @@
       <section class="sec">
         <h3><span data-ico="info"></span>關於與授權</h3>
         <div class="credits">
-          BSAAC 溝通板 v1.0.0（以 PDAAC v2.1 為基礎）<br>
+          BSAAC 溝通板 v1.1.0（以 PDAAC v2.1 為基礎）<br>
           圖示：<a href="https://github.com/mulberrysymbols/mulberry-symbols" target="_blank" rel="noopener">Mulberry Symbols</a>（CC BY-SA 4.0）、
           <a href="https://github.com/hfg-gmuend/openmoji" target="_blank" rel="noopener">OpenMoji</a>（CC BY-SA 4.0）<br>
           台語語音：<a href="https://suisiann.ithuan.tw" target="_blank" rel="noopener">意傳科技「媠聲」台語語音合成</a>（開源 MIT）<br>
@@ -234,10 +236,10 @@
   <div class="modal" id="ask-layout" role="dialog" aria-labelledby="ask-title">
     <div class="sheet ask">
       <h2 id="ask-title"></h2>
-      <p>標準版面的格子比較小，用頭或眼睛控制時容易選錯。大圖卡版面一頁 9 張，格子大、比較好選。之後隨時可以按上方的版面按鈕換回來。</p>
+      <p>目前版面的格子比較小，用頭或眼睛控制時容易選錯。大圖卡版面一頁 9 張，格子大、比較好選。之後隨時可以按上方的版面按鈕換回來。</p>
       <div class="askrow">
         <button class="btn primary" id="ask-big">換成大圖卡版面（建議）</button>
-        <button class="btn" id="ask-keep">維持標準版面</button>
+        <button class="btn" id="ask-keep">維持目前的版面</button>
         <button class="btn" id="ask-cancel">取消</button>
       </div>
     </div>
@@ -255,6 +257,24 @@
     </div>
   </div>
 
+  <!-- 我的版面編輯器（boards.js） -->
+  <div class="modal" id="boarded" role="dialog" aria-label="編輯我的版面">
+    <div class="sheet be">
+      <header><h2>編輯我的版面</h2><button class="btn primary" id="be-done">完成</button></header>
+      <div class="be-tools"><div class="be-row" id="be-top"></div><div class="be-row" id="be-size"></div><div class="be-cats" id="be-cats"></div><div class="be-row" id="be-catacts"></div></div>
+      <div class="be-canvas" id="be-canvas"></div>
+      <footer><div class="be-row" id="be-page"></div><div class="be-row" id="be-acts" aria-live="polite"></div></footer>
+      <input type="file" id="be-file" hidden>
+    </div>
+  </div>
+  <div class="modal" id="bform" role="dialog" aria-labelledby="bf-title">
+    <div class="sheet" style="height:auto;max-height:92vh;width:min(760px,100%)">
+      <header><h2 id="bf-title"></h2><button class="btn" id="bf-close" aria-label="關閉"><span data-ico="close"></span></button></header>
+      <div id="bf-body"></div>
+      <footer><button class="btn" id="bf-cancel">取消</button><button class="btn primary" id="bf-ok">確定</button></footer>
+    </div>
+  </div>
+
   <!-- 新增/編輯單一詞 -->
   <div class="modal" id="wordform">
     <div class="sheet" style="height:auto;max-height:92vh;width:min(900px,100%)">
@@ -265,6 +285,7 @@
           <div><label for="wf-tg">台語念法（台羅拼音，可自動產生）</label><input type="text" id="wf-tg" maxlength="80" placeholder="例如：siūnn beh lim sio-tsuí">
             <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="wf-auto" type="button">自動產生台羅</button><button class="btn" id="wf-listen" type="button"><span data-ico="speak"></span>試聽台語</button></div></div>
           <div class="wide"><label for="wf-kind">詞類（決定顏色，也讓「自動完善語法」更準確）</label><select id="wf-kind"><option value="">自動判斷</option><option value="person">人物</option><option value="food">食物</option><option value="drink">飲料</option><option value="drug">藥品</option><option value="thing">物品</option><option value="place">地點</option><option value="vehicle">交通工具</option><option value="body">身體部位</option><option value="verb">動作（後面可接東西，例如「吃」）</option><option value="need">想做的事（例如「上廁所」）</option><option value="vp">其他動作</option><option value="adj">形容、感受（例如「開心」）</option><option value="state">狀態（例如「累了」）</option><option value="time">時間</option><option value="q">問句</option><option value="soc">招呼用語</option><option value="sent">完整句子</option></select></div>
+          <div class="wide"><label for="wf-color">圖卡顏色</label><select id="wf-color"><option value="">依詞類自動決定</option><option value="yellow">黃色</option><option value="green">綠色</option><option value="blue">藍色</option><option value="orange">橘色</option><option value="purple">紫色</option><option value="pink">粉紅色</option><option value="red">紅色</option><option value="brown">棕色</option><option value="gray">灰色</option><option value="white">白色</option></select></div>
           <div class="picker">
             <label>圖片</label>
             <div class="preview-sym" style="margin-bottom:12px"><img id="wf-preview" alt=""><div>
@@ -285,6 +306,7 @@
   <script src="./assets/vocab.js"></script>
   <script src="./assets/grammar.js"></script>
   <script src="./assets/mobile-shim.js"></script>
+  <script src="./assets/boards.js"></script>
   <script src="./assets/tracker.js"></script>
   <script src="./assets/app.js"></script>
 </body>

@@ -55,7 +55,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast('儲存空間不足，部分設定可能未保存', 'warn'); return false; } }
   };
-  const K = { settings: 'bsaac.settings.v1', vocab: 'bsaac.vocab.v1', calib: 'bsaac.calib.v1' };
+  const K = { settings: 'bsaac.settings.v1', vocab: 'bsaac.vocab.v1', calib: 'bsaac.calib.v1', boards: 'bsaac.boards.v1' };
 
   const DEFAULTS = {
     layout: 'standard', mode: 'touch', dwellMs: 1800, dwellEnabled: true,
@@ -80,13 +80,18 @@
     VOCAB.version = window.AAC_VOCAB.version;
     try { localStorage.setItem(K.vocab, JSON.stringify(VOCAB)); } catch (e) {}
   }
-  const saveVocab = () => store.set(K.vocab, VOCAB);
+  let baseVocab = VOCAB;
+  const saveVocab = () => custom() ? Boards.save() : store.set(K.vocab, VOCAB);
+  /* 我的版面（boards.js）：選用時 VOCAB 換成該版面自己的主題與圖卡 */
+  let Boards = null;
+  const custom = () => S.layout === 'custom' && Boards ? Boards.cur() : null;
+  function pickVocab() { const b = custom(); if (!b && S.layout === 'custom') S.layout = 'standard'; VOCAB = b || baseVocab; }
 
   /* 詞類 → Fitzgerald Key 顏色 */
   const COLOR = { pron: 'yellow', person: 'yellow', verb: 'green', vp: 'green', need: 'green', modal: 'green', help: 'green', adj: 'blue', state: 'blue',
     food: 'orange', drink: 'orange', drug: 'orange', thing: 'orange', place: 'orange', vehicle: 'orange', body: 'orange', q: 'purple', soc: 'pink', sent: 'pink',
     prep: 'pink', loc: 'pink', pos: 'pink', neg: 'red', adv: 'brown', deg: 'brown', time: 'brown', num: 'gray', cl: 'gray', det: 'gray', conj: 'white', func: 'white' };
-  const colorOf = w => 'fk-' + (COLOR[window.AAC_GRAMMAR.kindOf(w)] || 'none');
+  const colorOf = w => 'fk-' + (w.c || COLOR[window.AAC_GRAMMAR.kindOf(w)] || 'none');
   const symSrc = w => w.img || window.AAC_SYMBOLS[w.s] || window.AAC_SYMBOLS[VOCAB.categories[0].icon];
 
   /* ---------------- 狀態 ---------------- */
@@ -209,8 +214,8 @@
     running: false, total: 0, done: 0, missing: [], timer: 0,
     allKips() {
       const set = new Map();
-      VOCAB.categories.forEach(c => c.words.forEach(w => { const k = (w.tg || '').trim(); if (k) set.set(k, w.t); }));
-      const e = VOCAB.emergency; if (e && e.tg) set.set(e.tg.trim(), e.t);
+      VOCAB.categories.forEach(c => c.words.forEach(w => { const k = w && (w.tg || '').trim(); if (k) set.set(k, w.t); }));
+      const e = baseVocab.emergency; if (e && e.tg) set.set(e.tg.trim(), e.t);
       Object.entries(window.AAC_GRAMMAR.NAN).forEach(([t, k]) => set.set(k, t));   // 自動語法會補上的小字
       return [...set.keys()];
     },
@@ -274,30 +279,38 @@
   /* ---------------- 畫面：分類列 ---------------- */
   /* ---------------- 兩種版面 ----------------
    * standard 標準版面：主流 AAC 的密集格（固定核心詞外框 + 每頁 28 格主題詞）
-   * access   大圖卡版面：適合頭控、眼控與手抖，每頁 9 張大圖卡，分類一次顯示 5 個 */
-  const big = () => S.layout === 'access';
+   * access   大圖卡版面：適合頭控、眼控與手抖，每頁 9 張大圖卡，分類一次顯示 5 個
+   * custom   我的版面：格數、外框、主題與圖卡位置都由使用者決定（boards.js） */
+  const big = () => S.layout === 'access' || !!custom() && !custom().frame;   // 沒有固定外框的畫面
   const narrow = matchMedia('(max-width: 640px)');
-  const perPage = () => big() ? 9 : narrow.matches ? 12 : 28;
-  const CATS_PER = 5;
+  const perPage = () => custom() ? custom().cols * custom().rows : big() ? 9 : narrow.matches ? 12 : 28;
+  const catsPer = () => S.layout === 'access' ? 5 : !custom() ? Infinity : narrow.matches ? 8 : big() ? 5 : 8;
+  const LAYOUT = { standard: ['標準版', '標準版面'], access: ['大圖卡', '大圖卡版面'], custom: ['我的版面', '我的版面'] };
   let catPage = 0;
   function setLayout(v) {
     if (v === S.layout) return;
-    const before = perPage(), top = (pageOf[VOCAB.categories[catIdx].id] || 0) * before;
-    S.layout = v; saveSettings();
+    if (v === 'custom' && !Boards.cur()) { Boards.create(() => { setLayout('custom'); editBoard(); }); return; }
+    const id = VOCAB.categories[catIdx].id, top = (pageOf[id] || 0) * perPage();
+    S.layout = v; pickVocab(); saveSettings();
     Object.keys(pageOf).forEach(k => { pageOf[k] = 0; });
-    if (!big() && VOCAB.categories[catIdx].frame) catIdx = firstCat();
-    else pageOf[VOCAB.categories[catIdx].id] = Math.floor(top / perPage());   // 停在原本看到的詞附近
+    showCat(id);
+    if (VOCAB.categories[catIdx].id === id) pageOf[id] = Math.floor(top / perPage());   // 停在原本看到的詞附近
     renderBoard(); syncSettingsUI();
-    toast(big() ? '已換成大圖卡版面' : '已換成標準版面', 'ok');
+    toast('已換成' + LAYOUT[S.layout][1], 'ok');
   }
+  /* 切到指定主題；找不到或已隱藏時用第一個看得到的 */
+  function showCat(id) { const s = shownCats(); catIdx = s.find(i => VOCAB.categories[i].id === id); if (catIdx === undefined) catIdx = s.find(i => !VOCAB.categories[i].frame); if (catIdx === undefined) catIdx = s[0]; }
+  function editBoard() { closeDrawer(); Boards.open(VOCAB.categories[catIdx].id); }
   function renderBoard() {
-    document.body.classList.toggle('layout-big', big());
-    catPage = Math.floor(shownCats().indexOf(catIdx) / CATS_PER);
+    const b = custom();
+    document.body.classList.toggle('layout-big', big()); document.body.classList.toggle('layout-custom', !!b);
+    const g = $('grid').style; g.setProperty('--cols', b ? b.cols : ''); g.setProperty('--rows', b ? b.rows : '');
+    const per = catsPer(); catPage = per === Infinity ? 0 : Math.floor(shownCats().indexOf(catIdx) / per);
     renderFrame(); renderCats(); renderGrid();
   }
   /* 切換到頭控／眼控時詢問是否換成大圖卡版面 */
   function askLayout(mode) {
-    if (mode === 'touch' || big()) return Promise.resolve(true);
+    if (mode === 'touch' || perPage() <= 12 && big()) return Promise.resolve(true);
     return new Promise(res => {
       const box = $('ask-layout');
       $('ask-title').textContent = `要換成適合${mode === 'eye' ? '眼控' : '頭控'}的大圖卡版面嗎？`;
@@ -309,12 +322,13 @@
       $('ask-big').focus();
     });
   }
-  const shownCats = () => VOCAB.categories.map((c, i) => i).filter(i => big() || !VOCAB.categories[i].frame);
+  const shownCats = () => VOCAB.categories.map((c, i) => i).filter(i => (S.layout === 'access' || !VOCAB.categories[i].frame) && !VOCAB.categories[i].h);
 
   /* ---------------- 畫面：固定核心詞外框（位置永遠不變） ---------------- */
   const FRAME_TOP = 9, FRAME_MAX = 13;
   function cellEl(w, cls) {
-    const el = document.createElement('button');
+    const el = document.createElement(w && !w.h ? 'button' : 'div');
+    if (!w || w.h) { el.className = cls + ' empty'; return el; }
     el.className = `${cls} dwell-target ${colorOf(w)}`;
     el.innerHTML = `<div class="dwell-fill"></div><img alt="" src="${symSrc(w)}"><span class="label${w.t.length > 4 ? ' long' : ''}">${esc(w.t)}</span>`;
     el.setAttribute('aria-label', w.t);
@@ -322,7 +336,7 @@
     return el;
   }
   function renderFrame() {
-    const f = VOCAB.categories.find(c => c.frame), words = f ? f.words.slice(0, FRAME_MAX) : [];
+    const f = VOCAB.categories.find(c => c.frame), words = f ? Array.from({ length: custom() ? FRAME_MAX : Math.min(FRAME_MAX, f.words.length) }, (_, i) => f.words[i]) : [];
     $('corebar').replaceChildren(...words.slice(0, FRAME_TOP).map(w => cellEl(w, 'cell core')));
     $('corecol').replaceChildren(...words.slice(FRAME_TOP).map(w => cellEl(w, 'cell core')));
   }
@@ -330,9 +344,9 @@
     const nav = $('cats');
     nav.innerHTML = '';
     let list = shownCats();
-    const more = big() && list.length > CATS_PER;
-    const groups = Math.ceil(list.length / CATS_PER);
-    if (more) list = list.slice(catPage * CATS_PER, catPage * CATS_PER + CATS_PER);
+    const per = catsPer(), more = list.length > per + (S.layout === 'custom' ? 1 : 0), groups = Math.ceil(list.length / per);
+    if (more) list = list.slice(catPage * per, catPage * per + per);
+    nav.style.setProperty('--ncat', more ? per + 1 : list.length);
     list.forEach(i => {
       const c = VOCAB.categories[i];
       const b = document.createElement('button');
@@ -344,7 +358,7 @@
       nav.appendChild(b);
     });
     if (more) {
-      for (let k = list.length; k < CATS_PER; k++) nav.appendChild(document.createElement('span'));
+      for (let k = list.length; k < per; k++) nav.appendChild(document.createElement('span'));
       const b = document.createElement('button');
       b.className = 'cat more dwell-target'; b.dataset.repeat = '1';
       b.innerHTML = `<div class="dwell-fill"></div>${icon('right')}<span>其他分類</span>`;
@@ -364,11 +378,7 @@
     const grid = $('grid'); grid.innerHTML = '';
     const n = perPage(), words = c.words.slice(p * n, p * n + n);
     for (let i = 0; i < n; i++) {
-      const w = words[i];
-      let el;
-      if (w) el = cellEl(w, 'cell');
-      else { el = document.createElement('div'); el.className = 'cell empty'; }
-      grid.appendChild(el);
+      grid.appendChild(cellEl(words[i], 'cell'));
     }
     $('pageinfo').textContent = `${p + 1} / ${pages}`;
     $('dots').innerHTML = Array.from({ length: pages }, (_, i) => `<i class="${i === p ? 'on' : ''}"></i>`).join('');
@@ -574,7 +584,8 @@
   };
   function syncSettingsUI() {
     const seg = (id, v) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-    seg('seg-mode', S.mode); seg('seg-layout', S.layout); $('layout-label').textContent = big() ? '大圖卡' : '標準版'; seg('seg-lang', S.lang); seg('seg-theme', S.theme); seg('seg-text', S.text);
+    seg('seg-mode', S.mode); seg('seg-layout', S.layout); $('layout-label').textContent = LAYOUT[S.layout][0];
+    $('btn-edit-board').textContent = Boards.cur() ? '編輯我的版面' : '建立我的版面'; seg('seg-lang', S.lang); seg('seg-theme', S.theme); seg('seg-text', S.text);
     $('s-dwell').value = (S.dwellMs / 1000).toFixed(1); $('s-blinkMs').value = (S.blinkMs / 1000).toFixed(1);
     ['smoothing', 'gainX', 'gainY', 'deadzone', 'stickiness', 'rate'].forEach(k => $('s-' + k).value = S[k]);
     ['dwellEnabled', 'mouthSelect', 'blinkSelect', 'magnet', 'showCam', 'speakOnSelect', 'taigiAutoPack'].forEach(k => $('s-' + k).checked = !!S[k]);
@@ -604,6 +615,7 @@
   function bindSettings() {
     $('seg-mode').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== S.mode) askLayout(b.dataset.v).then(go => { if (go) setMode(b.dataset.v); }); };
     $('seg-layout').onclick = e => { const b = e.target.closest('button'); if (b) setLayout(b.dataset.v); };
+    $('btn-edit-board').onclick = () => { if (S.layout !== 'custom' && Boards.cur()) setLayout('custom'); if (S.layout === 'custom') editBoard(); else setLayout('custom'); };
     $('seg-lang').onclick = e => { const b = e.target.closest('button'); if (b) { S.lang = b.dataset.v; saveSettings(); syncSettingsUI(); renderSentence(); if (S.lang === 'nan' && IS_APP && S.taigiAutoPack) Pack.start(); } };
     $('seg-theme').onclick = e => { const b = e.target.closest('button'); if (b) { S.theme = b.dataset.v; saveSettings(); syncSettingsUI(); } };
     $('seg-text').onclick = e => { const b = e.target.closest('button'); if (b) { S.text = b.dataset.v; saveSettings(); syncSettingsUI(); } };
@@ -618,10 +630,10 @@
     $('btn-quickfix').onclick = quickFix;
     $('btn-settings').onclick = openDrawer;
     $('drawer-close').onclick = closeDrawer; $('drawer-done').onclick = closeDrawer; $('drawer-mask').onclick = closeDrawer;
-    $('btn-edit-vocab').onclick = () => { closeDrawer(); openEditor(); };
+    $('btn-edit-vocab').onclick = () => { if (custom()) { editBoard(); return; } closeDrawer(); openEditor(); };
     $('btn-reset-vocab').onclick = () => {
-      if (!confirm('確定要還原為預設詞彙嗎？自訂的詞彙與照片會被清除。')) return;
-      VOCAB = clone(window.AAC_VOCAB); saveVocab(); catIdx = firstCat(); renderBoard(); toast('已還原預設詞彙', 'ok');
+      if (!confirm('確定要還原為預設詞彙嗎？標準版面和大圖卡版面裡自訂的詞彙與照片會被清除，「我的版面」不受影響。')) return;
+      baseVocab = clone(window.AAC_VOCAB); store.set(K.vocab, baseVocab); if (!custom()) { VOCAB = baseVocab; catIdx = firstCat(); } renderBoard(); toast('已還原預設詞彙', 'ok');
     };
   }
 
@@ -665,14 +677,15 @@
   let wf = null;
   function allSymbolChoices() {
     const seen = new Map();
-    VOCAB.categories.forEach(c => c.words.forEach(w => { if (w.s && !seen.has(w.s)) seen.set(w.s, w.t); }));
+    VOCAB.categories.forEach(c => c.words.forEach(w => { if (w && w.s && !seen.has(w.s)) seen.set(w.s, w.t); }));
     window.AAC_VOCAB.categories.forEach(c => c.words.forEach(w => { if (!seen.has(w.s)) seen.set(w.s, w.t); }));
     return [...seen.entries()].map(([s, t]) => ({ s, t }));
   }
-  function openWordForm(ci, wi) {
-    const w = wi >= 0 ? VOCAB.categories[ci].words[wi] : { t: '', s: VOCAB.categories[ci].icon, tg: '' };
-    wf = { ci, wi, data: clone(w) };
-    $('wf-title').textContent = wi >= 0 ? '編輯詞彙' : `新增詞彙到「${VOCAB.categories[ci].name}」`;
+  function openWordForm(ci, wi, done) {
+    const old = VOCAB.categories[ci].words[wi], w = old || { t: '', s: VOCAB.categories[ci].icon, tg: '' };
+    wf = { ci, wi, done, data: clone(w) };
+    $('wf-color').value = w.c || '';
+    $('wf-title').textContent = old ? '編輯詞彙' : `新增詞彙到「${VOCAB.categories[ci].name}」`;
     $('wf-text').value = w.t; $('wf-tg').value = w.tg || ''; $('wf-kind').value = w.k || ''; $('wf-search').value = '';
     renderSymPicker(); updateWfPreview();
     $('wordform').classList.add('show');
@@ -718,6 +731,8 @@
     if (!t) { toast('請輸入文字', 'warn'); $('wf-text').focus(); return; }
     wf.data.t = t; wf.data.tg = $('wf-tg').value.trim();
     const k = $('wf-kind').value; if (k) wf.data.k = k; else delete wf.data.k;
+    const col = $('wf-color').value; if (col) wf.data.c = col; else delete wf.data.c;
+    if (wf.done) { const { done, data } = wf; closeWordForm(); done(data); return; }
     const ws = VOCAB.categories[wf.ci].words;
     if (wf.wi >= 0) ws[wf.wi] = wf.data; else ws.push(wf.data);
     saveVocab(); closeWordForm(); renderEditor();
@@ -733,25 +748,33 @@
     $('btn-clear').onclick = () => { sentence.length = 0; renderSentence(); stopSpeech(); };
     $('btn-lang').onclick = () => { S.lang = S.lang === 'nan' ? 'zh' : 'nan'; saveSettings(); syncSettingsUI(); renderSentence(); toast(S.lang === 'nan' ? '已切換為台語' : '已切換為國語', 'ok'); if (S.lang === 'nan' && IS_APP && S.taigiAutoPack) Pack.start(); };
     $('btn-speak').onclick = speakAll;
-    $('btn-layout').onclick = () => setLayout(big() ? 'standard' : 'access');
+    $('btn-layout').onclick = () => setLayout(S.layout === 'standard' ? 'access' : S.layout === 'access' && Boards.cur() ? 'custom' : 'standard');
     $('btn-prev').onclick = () => turnPage(-1);
     $('btn-next').onclick = () => turnPage(1);
     $('btn-pause').onclick = () => setPaused(!document.body.classList.contains('is-paused'));
     $('btn-sos').onclick = () => {
-      const e = VOCAB.emergency;
+      const e = baseVocab.emergency;
       toast('🔔 ' + e.t, 'err', 5000);
       speakItems([e, e]);
     };
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && $('calib').classList.contains('show')) { calibCancel = true; $('calib').classList.remove('show'); return; }
       if (e.key === 'Escape' && $('ask-layout').classList.contains('show')) { $('ask-cancel').click(); return; }
-      if (e.key === 'Escape') { closeWordForm && $('wordform').classList.contains('show') ? closeWordForm() : $('editor').classList.contains('show') ? closeEditor() : closeDrawer(); }
+      if (e.key === 'Escape') { closeWordForm && $('wordform').classList.contains('show') ? closeWordForm() : Boards.formOpen() ? Boards.closeForm() : Boards.isOpen() ? Boards.close() : $('editor').classList.contains('show') ? closeEditor() : closeDrawer(); }
     });
     window.addEventListener('resize', () => D.reset());
     narrow.addEventListener('change', () => renderBoard());
   }
 
   /* ---------------- 啟動 ---------------- */
+  Boards = window.BSAAC_BOARDS.init({
+    $, esc, icon, toast, symSrc, colorOf, store, FRAME_TOP, FRAME_MAX, openWordForm, SYM: window.AAC_SYMBOLS, KEY: K.boards,
+    base: () => baseVocab, symbols: allSymbolChoices,
+    boardChanged() { if (S.layout !== 'custom') return; pickVocab(); Object.keys(pageOf).forEach(k => { pageOf[k] = 0; }); showCat(); renderBoard(); },
+    noBoards() { S.layout = 'standard'; pickVocab(); saveSettings(); catIdx = firstCat(); renderBoard(); syncSettingsUI(); },
+    closed(c) { pickVocab(); showCat(c && c.id); renderBoard(); syncSettingsUI(); }
+  });
+  pickVocab(); showCat();
   hydrateIcons();
   bindSettings(); bindMain();
   renderBoard(); renderSentence(); syncSettingsUI();
@@ -765,5 +788,5 @@
   }
 
   // 提供給除錯
-  window.BSAAC = { S, VOCAB: () => VOCAB, setMode, speak, speakItems, Pack, T, D };
+  window.BSAAC = { S, VOCAB: () => VOCAB, setMode, speak, speakItems, Pack, T, D, setLayout, Boards };
 })();
